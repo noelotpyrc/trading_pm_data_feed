@@ -10,6 +10,8 @@ from urllib.request import Request, urlopen
 from .storage import now_ms
 
 GAMMA = "https://gamma-api.polymarket.com"
+# Gamma requires gzip for event pages above 50 (since 2026-11-12).
+GAMMA_PAGE_LIMIT = 50
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
 MARKET_WS = "wss://ws-subscriptions-clob.polymarket.com/ws/market"
 SPORTS_WS = "wss://sports-api.polymarket.com/ws"
@@ -74,7 +76,7 @@ def discover(http, ms):
         fingerprints = set()
         while True:
             events, recv = http.get(GAMMA, "/events", tag_id=tag, end_date_min=lower.isoformat(),
-                                    end_date_max=(lower + timedelta(days=7)).isoformat(), limit=100, offset=offset)
+                                    end_date_max=(lower + timedelta(days=7)).isoformat(), limit=GAMMA_PAGE_LIMIT, offset=offset)
             if not isinstance(events, list):
                 raise ValueError("Gamma events response must be a list")
             fingerprint = tuple(str(e["id"]) for e in events)
@@ -86,9 +88,9 @@ def discover(http, ms):
                 if game and game["slug"] not in seen:
                     seen.add(game["slug"])
                     yield game
-            if len(events) < 100:
+            if len(events) < GAMMA_PAGE_LIMIT:
                 break
-            offset += 100
+            offset += GAMMA_PAGE_LIMIT
 
 
 def map_event(game, events):

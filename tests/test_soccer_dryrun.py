@@ -337,6 +337,8 @@ def test_discovery_paginates_and_dedups_tags(monkeypatch):
     monkeypatch.setattr(client, "get", get)
     assert [e["id"] for e in client.discover()] == [1, 2]
     assert len(calls) == 4 and calls[1][1]["after_cursor"] == "page2"
+    # Plain urllib clients must stay at 50; larger pages require gzip support.
+    assert all(params["limit"] == 50 for _, params in calls)
 
 
 def test_resolver_uses_upcoming_events_and_checks_opponent(monkeypatch):

@@ -155,22 +155,28 @@ def test_moneyline_selection_and_us_date():
     assert game(outcomes='["Vikings"]') is None
 
 
-def test_discovery_weekly_paging_and_dedup():
+@pytest.mark.parametrize("total", [0, 49, 50, 51, 100, 101])
+def test_discovery_weekly_paging_and_dedup(total):
     class Fake:
         calls = []
         def get(self, base, path, **params):
             self.calls.append((path, params))
             if path == "/sports":
                 return [{"sport": "nba", "primaryTagId": 7}], 1
-            if params["offset"] == 0:
-                return [{"id": str(i), "slug": SLUG, "markets": [market()]} for i in range(100)], 22
-            return [], 23
+            assert params["limit"] == 50  # Larger uncompressed pages return 406.
+            batch = []
+            for i in range(params["offset"], min(params["offset"] + params["limit"], total)):
+                slug = f"nba-team{i}-no-2026-10-25"
+                batch.append({"id": str(i), "slug": slug, "markets": [market(slug=slug)]})
+            return batch, 22
     fake = Fake()
     games = list(discover(fake, KICK))
-    assert len(games) == 1 and games[0]["recv_ms"] == 22
+    assert len(games) == total
+    assert {g["slug"] for g in games} == {f"nba-team{i}-no-2026-10-25" for i in range(total)}
+    assert all(g["recv_ms"] == 22 for g in games)
     events = [params for path, params in fake.calls if path == "/events"]
-    assert [p["offset"] for p in events] == [0, 100] * 3
-    assert all(p["tag_id"] == 7 and p["limit"] == 100 for p in events)
+    assert [p["offset"] for p in events] == list(range(0, total + 1, 50)) * 3
+    assert all(p["tag_id"] == 7 and p["limit"] == 50 for p in events)
 
 
 def test_mapping_exact_team_names_alias_and_ambiguity():

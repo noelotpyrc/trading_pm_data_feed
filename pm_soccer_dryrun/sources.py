@@ -19,6 +19,8 @@ from .storage import now_ms
 TAGS = ("epl", "la-liga", "sea", "bundesliga", "ligue-1", "ucl", "uel",
         "mex", "brazil-serie-a", "mls", "fifa-friendly")
 GAMMA = "https://gamma-api.polymarket.com"
+# Gamma requires gzip for event pages above 50 (since 2026-11-12).
+GAMMA_PAGE_LIMIT = 50
 SOFA = "https://www.sofascore.com/api/v1"
 SOFA_FALLBACK = "https://api.sofascore.com/api/v1"
 WS_URL = "wss://ws-subscriptions-clob.polymarket.com/ws/market"
@@ -142,7 +144,7 @@ class GammaClient:
             cursor = None
             cursors = set()
             while True:
-                params = dict(tag_slug=tag, closed="false", limit=100)
+                params = dict(tag_slug=tag, closed="false", limit=GAMMA_PAGE_LIMIT)
                 if cursor:
                     params["after_cursor"] = cursor
                 payload = self.get("/events/keyset", **params)
