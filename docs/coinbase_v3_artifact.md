@@ -1,7 +1,7 @@
 # Coinbase V3 artifact (TWAP rule) — spec and build notes
 
-Status: code and local tests done; parity with research checked (below). **Not deployed.** Deploying needs the
-user's approval (CLAUDE.md): pull on the VPS, the 1 s backfill, and two new cron lines.
+Status: deployed on vps-madrid 2026-12-02. 1 s backfill from 2026-11-23 20:30 (10.15M trades, 0 missing ids);
+both crons live; first artifact (2026-12-02) built by hand: pool 10,075, 15 models.
 
 Consumer: the vol_signal anchored-taker dry run in `trading_polymarket_nautilus`
 (`docs/private_strategy_notes/vol_signal_anchor_taker_cb_spec.md`), research variant v2_cb_cb in
@@ -38,11 +38,11 @@ filled flat, σ over the time left with √(τ − 2/3), strike = TWAP60 at wind
 last_trade_id), seconds with trades only.
 
 - Source: public `GET /products/BTC-USD/trades` (1000 per page, paged down by trade id; research 27 used the same
-  endpoint). About 700k trades a day, so a once-a-minute run needs one or two pages.
+  endpoint). About 1.1M trades a day (late 2026), so a once-a-minute run needs one or two pages.
 - Each run fetches ids above the stored maximum and merges seconds by trade id in one transaction; a re-run cannot
   double count. Missing ids in the fetched range are counted in the log line.
 - `--backfill-days N` pages back from below the stored minimum (or the newest trade) to N days ago, committing
-  every 50 pages; an interrupted backfill resumes. 9 days ≈ 6,300 pages ≈ 25 minutes at 5 requests per second.
+  every 50 pages; an interrupted backfill resumes. About one page a second in practice: 9 days took 2 h 25 min.
 - Size: about 4 MB a day.
 
 ## Build timing
@@ -67,7 +67,7 @@ Built from the raw Coinbase 1 m export and research's `btc_1s_cb` files, for sco
 | per-second p (τ ≥ 1, 80,736 seconds a day) vs research `second_prob_v2_cb_cb` | max \|Δp\| 2.0e-4, mean 4e-5 (pool 10,079 vs 10,080) |
 | same, with the left-out 23:59 bar added back (10-20) | 80,598 seconds equal; 138 differ by one pool step (9.9e-5) |
 
-## Deploy steps (need approval)
+## Deploy steps (done 2026-12-02)
 
 1. Pull the commit on vps-madrid (`/root/trading_pm_data_feed`); no new packages.
 2. `coinbase_accumulate_1s --backfill-days 9` (the pool needs days d − 7 … d − 1 plus a 10-minute seed).

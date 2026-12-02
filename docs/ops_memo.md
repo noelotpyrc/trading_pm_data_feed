@@ -2,9 +2,11 @@
 
 Snapshot of what runs on `vps-madrid` and where the code lives. Keep in sync when adding/removing a stream.
 
-Last verified: 2026-11-02 (`pm_signal_sim` Discord off — see changelog; ⚠️ VPS does NOT match `origin/main`: 104 ahead / 117 behind)
+Last verified: 2026-12-02 (VPS back on `origin/main`, 0/0; Coinbase 1 s bars and the Coinbase V3 artifact added — see changelog)
 
 **Changelog**
+- **2026-12-02** — **Coinbase 1 s bars and Coinbase V3 artifact.** New cron `coinbase_accumulate_1s` (every minute, public BTC-USD trades → `data/btcusd_coinbase_1s.sqlite`; backfilled 9 days) and `build_daily_artifact_v3_cb` (00:07 UTC → `data/artifacts_v3_cb/`). Feeds the planned v2_cb_cb anchored-taker dry run in `trading_polymarket_nautilus`. Spec, parity and timing: [`coinbase_v3_artifact.md`](coinbase_v3_artifact.md).
+- **2026-12-02** — **VPS/origin split resolved.** origin's history had been rewritten to keep private specs and `config.py` files out of the repo (now in `.gitignore`); the VPS still carried the old history (104 ahead / 121 behind, same code under other hashes). Fix: `git rm --cached` the 17 files that only the VPS HEAD tracked (3 `config.py`, specs, analysis docs), then `git reset --hard origin/main`. The files stay on disk as ignored local files, unchanged; no existing `.py` file changed; running sessions untouched. The untracked `pm_soccer_dryrun/` took origin's newer copies of 5 files (services disabled; the old copies are in `.deploy-soccer-20260920/deployment.tar.gz`). Pre-fix HEAD `8cf1aac` stays in the VPS reflog. The normal [Deploys](#deploys) command applies again.
 - **2026-11-02** — **Disabled `pm_signal_sim` Discord posts.** Two windows (`1789094700` Down, 2040 chars; `1789262100` Down, 2140 chars) exceeded Discord's 2000-char limit and retried every sweep: 9,890 `HTTP Error 400` log lines since 2026-09-11. Emptied `DISCORD_WEBHOOK_URL_PM_SIGNAL_SIM` and its fallback `DISCORD_WEBHOOK_URL_PM_SHOCK` in `.env` (backup `.env.bak.discordoff.20261102_143020`) and restarted the session; down 14:30:20–14:31:14 UTC. With no webhook, the sweep logs each passing window to `data/pm_signal_sim.log` and marks it alerted, so restoring the webhook does not resend these windows, including the two above. No running stream in this repo posts to Discord now; the Mac watchdog still sends health alerts. **Do not run the deploy command under [Deploys](#deploys) until the split is resolved:** VPS HEAD `8cf1aac` shares only `e9fddfb` (March) with `origin/main`, and `origin/main` has no `pm_signal_sim/config.py`.
 - **2026-10-20** — **Stopped `liq_collector`** (`cex_data_feed.scripts.collect_liquidations`) at 11:01:53 UTC after 82 days of uptime (running since Apr 17). SIGINT via tmux; the tmux session closed. The last event was written at 10:45:04 UTC (#75,591 since the last start); the last row of `liq_2026-10-20.jsonl` (297 lines) parses. The exited process stayed as a zombie under the tmux server (PID 46513), which hadn't reaped it; it holds no memory. `data/liquidations/` stops growing after `liq_2026-10-20.jsonl`; the files stay in place on the VPS. Liquidation alerts and the 15m heartbeat to `#trading-signals` end; no running stream in this repo posts there now. Removed from watchdog `EXPECTED_SESSIONS`. Launch block kept below for restart.
 - **2026-09-24** — **Stopped `perp_v2`** (`btcusdt_perp_signal_v2` dry run) at 00:20:00 UTC after 55 days. SIGINT → clean exit in 5.0 s (`dry run stopped` logged); no open position at shutdown (`pipeline_state_v2.open_position` = NULL). Final tallies: 218 firings, 37 entries, 37 results, 56 daily summaries. Final DB snapshot + logs on the SSD at `btcusdt_perp_v2/2026-09-24_btcusdt_perp_v2_dryrun_final.sqlite`; the DB and logs stay in place on the VPS. The §6.4 daily summary to `#trading-signals` ends (`liq_collector` still posts there). Removed from watchdog `EXPECTED_SESSIONS`. Launch block kept below for restart. RSS at stop: 129 MB.
@@ -27,6 +29,7 @@ Last verified: 2026-11-02 (`pm_signal_sim` Discord off — see changelog; ⚠️
 | `cex_data_feed.scripts.accumulate_1m` | 1m BTCUSDT perp OHLCV (Binance) | `data/btcusdt_perp_1m.sqlite` |
 | `cex_data_feed.scripts.repair_gaps_1m` | Daily gap scan/repair | same DB |
 | `cex_data_feed.scripts.coinbase_accumulate_1m` | 1m BTC-USD spot OHLCV (Coinbase) | `data/btcusd_coinbase_1m.sqlite` |
+| `cex_data_feed.scripts.coinbase_accumulate_1s` | 1 s BTC-USD bars from Coinbase public trades (since 2026-12-02) | `data/btcusd_coinbase_1s.sqlite` |
 | `cex_data_feed.scripts.collect_btc_depth` | Orderbook depth logger (depth20@500ms WS, **1s** sampling since 2026-06-14) | `data/btc_depth/` |
 | `cex_data_feed.scripts.collect_liquidations` | Liquidation stream | `data/liquidations/` ⏹ **stopped 2026-10-20** |
 | `pm_btc15updown_data.collect_pm_btcupdown` | Polymarket single-market (CLOB `/book`, **1s** poll since 2026-06-14) | `data/pm_btcupdown/` |
@@ -37,6 +40,7 @@ Last verified: 2026-11-02 (`pm_signal_sim` Discord off — see changelog; ⚠️
 |---|---|---|
 | `pm_btc15updown_artifact.scripts.build_daily_artifact` | v1 vol signal artifact | `data/artifacts/` ⏹ **stopped 2026-05-29** (cron commented out) |
 | `pm_btc15updown_artifact.scripts.build_daily_artifact_v3` | v3 per-TTL MAR artifact | `data/artifacts_v3/` — **consumed by downstream live trading system; keep running** |
+| `pm_btc15updown_artifact.scripts.build_daily_artifact_v3_cb` | v3 artifact on Coinbase, 60 s TWAP z-pool (since 2026-12-02) | `data/artifacts_v3_cb/` — for the v2_cb_cb dry run |
 | `pm_btc15updown_data.signal_stream_v3` | Live V3 contrarian stream — triggers TTL≤2 prob>0.90/<0.10, 10 polls at 3s, sends only on real entry (delta>0.05), near-close both tokens | in-process ⏹ **stopped 2026-05-29** |
 | `pm_btc15updown_data.signal_stream_v3_directional` | Live V3 directional stream — 4 specific TTL/prob rules, 8 polls at 3s, near-close both tokens, JSONL log | in-process + `logs/signal_v3_directional.jsonl` ⏹ **stopped 2026-05-29** |
 | `btcusdt_perp_signal.scripts.run_signal_engine` | Signal engine + alerts | `data/signal_engine.log` |
@@ -54,6 +58,8 @@ Last verified: 2026-11-02 (`pm_signal_sim` Discord off — see changelog; ⚠️
 0      0 * * *   repair_gaps_1m           → data/repair_gaps_1m.log
 # 1    0 * * *   build_daily_artifact     → data/build_artifact.log   ⏹ STOPPED 2026-05-29 (line commented out)
 5      0 * * *   build_daily_artifact_v3  → data/build_artifact_v3.log  (feeds downstream live trading system — keep)
+*      * * * *   coinbase_accumulate_1s   → data/coinbase_accumulate_1s.log
+7      0 * * *   build_daily_artifact_v3_cb → data/build_artifact_v3_cb.log  (Coinbase TWAP artifact)
 ```
 Coinbase runs offset (`2-57/5`) so it doesn't collide with the Binance accumulator on the same minute. The v1 `build_daily_artifact` line is commented out in the live crontab as of 2026-05-29; crontab backed up to `/root/crontab.bak.20260529-153845`. To re-enable, uncomment that line via `crontab -e`.
 
