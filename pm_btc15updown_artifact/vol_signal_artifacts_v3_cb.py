@@ -34,11 +34,11 @@ MAX_FLAT_GAP_MIN = 5
 TTL_OFFSET_MIN = 2.0 / 3.0   # the 60 s average carries 1/3 of its minute's variance
 
 
-def grid_fill_1m(df: pd.DataFrame, max_gap: int = MAX_FLAT_GAP_MIN) -> pd.DataFrame:
-    """Full minute grid from the first to the last bar; holes of <= max_gap minutes become flat bars
-    (OHLC = previous close, volume 0), longer holes stay NaN (research 25)."""
+def grid_fill_1m(df: pd.DataFrame, max_gap: int = MAX_FLAT_GAP_MIN, end: pd.Timestamp | None = None) -> pd.DataFrame:
+    """Full minute grid from the first bar to `end` (default: the last bar); holes of <= max_gap minutes
+    become flat bars (OHLC = previous close, volume 0), longer holes stay NaN (research 25)."""
     d = validate_ohlcv_frame(df).set_index("datetime_utc")
-    grid = pd.date_range(d.index.min(), d.index.max(), freq="1min")
+    grid = pd.date_range(d.index.min(), d.index.max() if end is None else end, freq="1min")
     d = d.reindex(grid)
     hole = d["close"].isna()
     run = hole.groupby((~hole).cumsum()).transform("sum")
@@ -94,7 +94,10 @@ def build_daily_signal_artifact_cb(
 ) -> DailySignalArtifactV3:
     config = config or VolSignalBuildConfigV3()
     score_date = normalize_score_date(score_date)
-    raw = grid_fill_1m(ohlcv_df)
+    # history only: bars of the score day are left out, and the grid ends at 23:59 of the day before
+    # (the node checks raw_max_datetime == score_date - 1 min)
+    ohlcv_df = ohlcv_df[pd.to_datetime(ohlcv_df["datetime_utc"]) < score_date]
+    raw = grid_fill_1m(ohlcv_df, end=score_date - timedelta(minutes=1))
     need = score_date - timedelta(days=config.min_required_history_days)
     if raw["datetime_utc"].min() > need:
         raise ValueError(f"insufficient 1 m history; need data from {need.isoformat()}")

@@ -27,6 +27,12 @@ def test_grid_fill_short_hole_flat_long_hole_nan():
     assert g.loc[7:12, "close"].isna().all()
 
 
+def test_grid_fill_extends_to_end():
+    t = pd.date_range("2026-11-20 23:50", periods=8, freq="1min")   # last bar 23:57
+    g = grid_fill_1m(bars(t, 100.0), end=pd.Timestamp("2026-11-20 23:59"))
+    assert g["datetime_utc"].iloc[-1] == pd.Timestamp("2026-11-20 23:59") and (g["close"].tail(2) == 100.0).all()
+
+
 def pool_inputs(days=7, mar=1e-4):
     t = pd.date_range(DAY - pd.Timedelta(days=days), DAY - pd.Timedelta(minutes=1), freq="1min")
     el = (t.minute % 15).to_numpy()
