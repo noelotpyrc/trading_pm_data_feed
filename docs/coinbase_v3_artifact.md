@@ -25,6 +25,9 @@ with the existing V3 loader.
 - Bars whose window ends after the score date's midnight are left out (only the 23:59 bar of day d − 1). Research
   kept that bar; leaving it out moves p by at most one pool step (≈ 1e-4).
 - A pool day with no valid z fails the build (research skips such days).
+- History ends at 23:59 of day d − 1: score-day bars are left out and the grid runs to 23:59 (a missing last bar is
+  filled flat), so `raw_max_datetime` = d − 1 min, which the node's artifact check requires. Fixed 2026-12-03
+  (`f583066`); the 12-02 and 12-03 artifacts were rebuilt (pool and models unchanged up to float rounding).
 - metadata.json adds `price_source` `coinbase_btcusd`, `settle_rule` `twap60`, `sigma_ttl_offset_min` 0.6667,
   `grid_fill_max_gap_min` 5, z count per pool day, and 1 s coverage (rows, largest gap).
 
