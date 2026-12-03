@@ -7,8 +7,10 @@ with recently closed 1m candles from Coinbase Exchange public REST.
 
 Each invocation:
   1. Reads the DB's max timestamp.
-  2. Fetches all closed 1m candles from max + 1 min to now (pages 5h windows).
-  3. Inserts all rows into SQLite.
+  2. Fetches all closed 1m candles from max - (refetch - 1) min to now (pages 5h windows): the newest
+     stored minutes are fetched again, because Coinbase can serve a partial candle for a while after
+     its minute closes (seen at +30 s, complete by +2.5 min, 2026-12-03).
+  3. Inserts candles that are new or changed (consumers take the latest ingested_at per timestamp).
   4. Prints a one-line summary and exits.
 
 Usage:
@@ -36,7 +38,9 @@ if __name__ == "__main__":
         sys.path.insert(0, str(project_root))
 
 from cex_data_feed.pipeline_1m_coinbase.fetch import fetch_closed_1m_since, DEFAULT_PRODUCT
-from cex_data_feed.pipeline_1m_coinbase.sqlite_db import ensure_table, insert_candles, coverage_stats
+from cex_data_feed.pipeline_1m_coinbase.sqlite_db import ensure_table, insert_new_or_changed, coverage_stats
+
+REFETCH_MIN = 10
 
 
 def run_once(
@@ -44,6 +48,7 @@ def run_once(
     product_id: str = DEFAULT_PRODUCT,
     dry_run: bool = False,
     debug: bool = False,
+    refetch_min: int = REFETCH_MIN,
 ) -> int:
     ensure_table(db_path)
 
@@ -53,7 +58,7 @@ def run_once(
         return 1
 
     db_max = stats[1]
-    start_ts = db_max + pd.Timedelta(minutes=1)
+    start_ts = db_max - pd.Timedelta(minutes=refetch_min - 1)
 
     if debug:
         print(f"[DEBUG] DB max: {db_max}  total: {stats[2]:,}  start: {start_ts}")
@@ -63,7 +68,7 @@ def run_once(
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
     if df.empty:
-        print(f"[{now_str}] No new closed candles since {db_max}")
+        print(f"[{now_str}] No closed candles since {start_ts}")
         return 0
 
     if debug:
@@ -75,17 +80,9 @@ def run_once(
               f"(newest: {df['timestamp'].max()})")
         return 0
 
-    inserted = insert_candles(db_path, df)
-    stats = coverage_stats(db_path)
-    db_max = stats[1] if stats else "n/a"
-    db_total = stats[2] if stats else "?"
-
-    print(
-        f"[{now_str}] fetched={len(df)}  inserted={inserted}  "
-        f"db_max={db_max}  db_total={db_total:,}"
-        if stats else
-        f"[{now_str}] fetched={len(df)}  inserted={inserted}"
-    )
+    new, changed = insert_new_or_changed(db_path, df)
+    _, db_max, db_total = coverage_stats(db_path)
+    print(f"[{now_str}] fetched={len(df)}  new={new}  changed={changed}  db_max={db_max}  db_total={db_total:,}")
     return 0
 
 
@@ -99,6 +96,8 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
                    help="Path to SQLite file (created if absent)")
     p.add_argument("--product", default=DEFAULT_PRODUCT,
                    help=f"Coinbase product (default: {DEFAULT_PRODUCT})")
+    p.add_argument("--refetch-min", type=int, default=REFETCH_MIN,
+                   help=f"Newest stored minutes to fetch again (default: {REFETCH_MIN})")
     p.add_argument("--dry-run", action="store_true",
                    help="Fetch but do not write to DB")
     p.add_argument("--debug", action="store_true",
@@ -114,6 +113,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             product_id=args.product,
             dry_run=args.dry_run,
             debug=args.debug,
+            refetch_min=args.refetch_min,
         )
     except Exception as e:
         print(f"[ERROR] {e}", file=sys.stderr)

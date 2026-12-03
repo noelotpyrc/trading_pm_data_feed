@@ -111,6 +111,37 @@ def insert_candles(db_path: Path, df: pd.DataFrame) -> int:
         con.close()
 
 
+def insert_new_or_changed(db_path: Path, df: pd.DataFrame) -> Tuple[int, int]:
+    """Insert candles that are new or differ from the latest stored row for their timestamp.
+
+    Coinbase can serve a partial candle for a short while after its minute closes; re-fetching recent
+    minutes and storing only changed rows corrects it without duplicating unchanged ones.
+    Returns (new, changed).
+    """
+    if df.empty:
+        return 0, 0
+    d = df.assign(timestamp=[_ts_to_str(t) for t in df["timestamp"]])
+    con = _connect(db_path)
+    try:
+        stored = pd.read_sql_query(
+            f"""
+            SELECT timestamp, open, high, low, close, volume FROM (
+                SELECT *, ROW_NUMBER() OVER (PARTITION BY timestamp ORDER BY ingested_at DESC, id DESC) AS rn
+                FROM {TABLE} WHERE timestamp >= ? AND timestamp <= ?
+            ) WHERE rn = 1
+            """,
+            con, params=(d["timestamp"].min(), d["timestamp"].max()),
+        )
+    finally:
+        con.close()
+    cols = ["open", "high", "low", "close", "volume"]
+    j = d.merge(stored, on="timestamp", how="left", suffixes=("", "_db"), indicator=True)
+    new = j["_merge"] == "left_only"
+    changed = ~new & (j[cols].to_numpy() != j[[c + "_db" for c in cols]].to_numpy()).any(axis=1)
+    insert_candles(db_path, d[(new | changed).to_numpy()])
+    return int(new.sum()), int(changed.sum())
+
+
 def read_last_n(db_path: Path, n: int) -> pd.DataFrame:
     """Return N most recent closed candles, ascending. Dedup on timestamp (latest ingested_at wins)."""
     con = _connect(db_path)

@@ -8,6 +8,7 @@ from cex_data_feed.pipeline_1m_coinbase.sqlite_db import (
     read_last_n,
     coverage_stats,
     find_first_gap,
+    insert_new_or_changed,
 )
 
 
@@ -132,3 +133,33 @@ class TestFindFirstGap:
         insert_candles(db_path, df)
         gap = find_first_gap(db_path)
         assert gap == pd.Timestamp("2024-01-01 00:02:00")
+
+
+class TestInsertNewOrChanged:
+    def test_new_unchanged_changed(self, db_path):
+        ensure_table(db_path)
+        ts = ["2026-12-03 00:25:00", "2026-12-03 00:26:00"]
+        assert insert_new_or_changed(db_path, _make_df(ts)) == (2, 0)
+        assert insert_new_or_changed(db_path, _make_df(ts)) == (0, 0)          # unchanged: no rows added
+        fixed = _make_df(ts + ["2026-12-03 00:27:00"])
+        fixed.loc[0, "volume"] = 2.99                                         # the partial candle, now complete
+        assert insert_new_or_changed(db_path, fixed) == (1, 1)
+        last = read_last_n(db_path, 3)
+        assert last["volume"].iloc[0] == 2.99 and len(last) == 3
+        assert coverage_stats(db_path)[2] == 3
+
+
+def test_accumulate_refetches_recent_minutes(db_path, monkeypatch):
+    from cex_data_feed.scripts import coinbase_accumulate_1m as acc
+    ensure_table(db_path)
+    insert_candles(db_path, _make_df(pd.date_range("2026-12-03 00:00", periods=30, freq="1min")))
+    seen = {}
+
+    def fake_fetch(start_ts, product_id):
+        seen["start"] = start_ts
+        return _make_df(pd.date_range(start_ts, "2026-12-03 00:31", freq="1min"))
+
+    monkeypatch.setattr(acc, "fetch_closed_1m_since", fake_fetch)
+    assert acc.run_once(db_path, refetch_min=10) == 0
+    assert seen["start"] == pd.Timestamp("2026-12-03 00:20")
+    assert coverage_stats(db_path)[1] == pd.Timestamp("2026-12-03 00:31")
