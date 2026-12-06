@@ -1,0 +1,2 @@
+{"schema_version":1,"series":["KXBTC15M","KXETH15M"],"channels":["orderbook_delta","trade"],
+ "window_s":900,"pre_open_s":60,"post_close_s":120,"discovery_s":60,"lookahead_s":3600,"settle_poll_s":30,"settle_give_up_h":24}
